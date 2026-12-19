@@ -1,0 +1,1681 @@
+{
+  "meta": {
+    "title": "Learning to Stack Cups",
+    "subtitle": "How Group 6 collected, verified, trained, and tested a simulated robot policy",
+    "tagline": "Four experiments on one Franka arm show how data validity, coverage checks, and honest negative results guide robot learning.",
+    "eyebrow": "INTERACTIVE CASE STUDY",
+    "course": "Physical AI · TAICA Course Project · Fall 2026",
+    "team": "Group 6 · National Tsing Hua University",
+    "readingNote": "This deck stands completely on its own, with no PDF or simulator needed. Every technical term is explained in plain words when it first appears and collected in the glossary.",
+    "footer": "Physical AI 2026 · Group 6 · NTHU"
+  },
+  "acts": [
+    {
+      "id": "act0",
+      "label": "ACT 0",
+      "title": "Opening",
+      "blurb": "What this story covers and how to explore it."
+    },
+    {
+      "id": "act1",
+      "label": "ACT 1",
+      "title": "The Assignment",
+      "blurb": "Course goals, provided tools, three tasks, and grading."
+    },
+    {
+      "id": "act2",
+      "label": "ACT 2",
+      "title": "How the Pipeline Works",
+      "blurb": "Collection, recording, Diffusion Policy, rollouts, and verification."
+    },
+    {
+      "id": "act3",
+      "label": "ACT 3",
+      "title": "What Our Team Did",
+      "blurb": "Our task, specs, edits, and four experiments."
+    },
+    {
+      "id": "act4",
+      "label": "ACT 4",
+      "title": "Reflection and Resources",
+      "blurb": "Limits, supported claims, lessons, next steps, and links."
+    }
+  ],
+  "slides": [
+    {
+      "id": "title",
+      "act": "act0",
+      "kicker": "PHYSICAL AI · COURSE PROJECT",
+      "title": "Robot Learning from Evaluation Feedback",
+      "lead": "Group 6 taught a simulated Franka robot arm to stack two cups, tested four training runs, and verified every dataset with formal coverage checks.",
+      "callout": {
+        "label": "Core takeaway",
+        "text": "Valid demonstrations doubled stacking success to 45% pooled, while targeted top-band data stayed flat at 39%."
+      },
+      "notes": "Welcome to Group 6's interactive case study for the NTHU Physical AI course project. Every number here comes directly from our four simulation runs on Cup Stacking.",
+      "visual": {
+        "kind": "titleLab",
+        "caption": "Move the light slider or inspect the two cups to preview the simulated tabletop environment.",
+        "items": [
+          {
+            "title": "4 experiments",
+            "text": "From a 24-demo baseline to 125 audited demonstrations across three dataset versions."
+          },
+          {
+            "title": "45% best pooled rate",
+            "text": "Experiment 3 stacked cups in 45 of 100 trials across two random evaluation seeds."
+          },
+          {
+            "title": "1 of 3 tasks",
+            "text": "We selected Cup Stacking at Entry Level, verified on Object Poses and Image Augmentations."
+          }
+        ],
+        "labels": {
+          "try": "Drag the light"
+        }
+      }
+    },
+    {
+      "id": "how-to-read",
+      "act": "act0",
+      "kicker": "HOW TO READ THIS DECK",
+      "title": "Everything you need lives inside these forty slides",
+      "lead": "You do not need a report, code repository, or simulator to follow our methods, statistics, and conclusions from start to finish.",
+      "body": [
+        "The deck unfolds in four acts: the course assignment, the robot-learning pipeline, our four experiments on Cup Stacking, and an honest reflection on limits and lessons.",
+        "Every slide pairs short prose with an interactive panel backed by our real experiment logs. Click cards, toggle runs, and drag sliders to test every claim yourself."
+      ],
+      "notes": "Read this deck straight through from slide 1 to slide 40. Every robotics and statistics term is explained in plain English before we rely on it.",
+      "visual": {
+        "kind": "deckMap",
+        "caption": "Use keyboard arrows or the on-screen controls to move between acts and explore each panel.",
+        "items": [
+          {
+            "title": "Navigate by act",
+            "text": "Press left and right arrows, or open the overview grid to jump across the four acts."
+          },
+          {
+            "title": "Interact with real logs",
+            "text": "Toggle experiments, inspect individual rollout trials, and change grid thresholds to see live counts."
+          },
+          {
+            "title": "Self-contained glossary",
+            "text": "Every technical term is defined at first use and searchable on the glossary slide near the end."
+          }
+        ]
+      }
+    },
+    {
+      "id": "why-this-project",
+      "act": "act1",
+      "kicker": "ACT 1 · THE PROBLEM",
+      "title": "Robots learn manipulation best when evaluation guides the data",
+      "lead": "Instead of hand-coding every arm motion, imitation learning trains a policy from recorded demonstrations, then uses test failures to improve the dataset.",
+      "body": [
+        "Imitation learning means teaching a robot by showing it recorded examples, called demonstrations, of a task being solved. The trained program is a policy: it reads what the robot sees and outputs the next motion.",
+        "A policy can only copy what appears in its training data. Checking coverage (how evenly examples span expected conditions) and testing failures closes the improvement loop."
+      ],
+      "callout": {
+        "label": "Plain definition",
+        "text": "A policy maps camera views and joint angles to the robot's next movement command."
+      },
+      "notes": "Hand-coded robot scripts break as soon as an object shifts or lighting changes. This project asks students to treat data quality and evaluation feedback as first-class engineering work.",
+      "visual": {
+        "kind": "whyLoop",
+        "caption": "Click each pillar to see how data quality, coverage, and feedback shape a learned policy.",
+        "items": [
+          {
+            "title": "Data quality",
+            "text": "Every demonstration must actually solve the graded goal, or the policy copies sloppy finishes."
+          },
+          {
+            "title": "Diversity and coverage",
+            "text": "Training examples need to span the object positions and lighting conditions tested during evaluation."
+          },
+          {
+            "title": "Evaluation feedback",
+            "text": "Systematic testing reveals where the policy still fails so the next data batch targets real gaps."
+          }
+        ]
+      }
+    },
+    {
+      "id": "two-levels",
+      "act": "act1",
+      "kicker": "COURSE SCOPE · NTHU",
+      "title": "NTHU evaluates the Entry Level pipeline only",
+      "lead": "The TAICA course spec defines a mandatory Entry Level and an optional Advanced Level, and NTHU grades students strictly on Entry Level.",
+      "body": [
+        "At National Tsing Hua University, the Advanced Level and the cross-school leaderboard are excluded from grading. Every Group 6 experiment therefore targets a reproducible Entry Level workflow on one predefined task."
+      ],
+      "notes": "Make sure to keep this scope distinction clear. We did not build a custom 3D scene or chase leaderboard bonuses because NTHU evaluates Entry Level exclusively.",
+      "visual": {
+        "kind": "levelSwitch",
+        "caption": "Switch between Entry Level and Advanced Level to compare what each track requires.",
+        "items": [
+          {
+            "id": "entry",
+            "title": "Entry Level (Graded at NTHU)",
+            "tagline": "Complete the full pipeline on one predefined manipulation task.",
+            "points": [
+              "Choose one of three provided tasks and configure its simulation environment.",
+              "Collect demonstrations using a scripted controller or keyboard control.",
+              "Train a robot policy and evaluate it on the fixed grading environment.",
+              "Verify dataset coverage on at least one generalization axis and justify your numbers in the report."
+            ]
+          },
+          {
+            "id": "advanced",
+            "title": "Advanced Level (Not Graded at NTHU)",
+            "tagline": "Design an original manipulation task, scene, and verification rules.",
+            "points": [
+              "Invent a new task objective, 3D environment, and success rule in simulation.",
+              "Adapt the collection, training, and evaluation pipeline to the new task.",
+              "Extend the formal data-verification vocabulary to check custom task conditions.",
+              "Ship full source code, evaluation protocol, and an independent reproducibility checklist."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "what-you-get",
+      "act": "act1",
+      "kicker": "THE SOFTWARE STACK",
+      "title": "Five open-source layers connect physics simulation to policy actions",
+      "lead": "The course repository stacks a physics simulator, a robot-learning wrapper, a data bridge, and a policy library so teams focus on data and experiments.",
+      "body": [
+        "Out of the box, students receive a simulated NYCU classroom, three pick-and-place tasks, a scripted state machine (a step-by-step automated controller), keyboard teleoperation (a human driving the arm with keys), evaluation scripts, and data-verification tools."
+      ],
+      "notes": "Each layer has one job: Isaac Sim simulates physics and cameras, Isaac Lab structures environments, LeIsaac bridges recording, LeRobot formats data and trains policies, and the policy drives the arm.",
+      "visual": {
+        "kind": "stackLayers",
+        "caption": "Inspect the stack from bottom to top to see what each software layer contributes.",
+        "items": [
+          {
+            "title": "NVIDIA Isaac Sim 5.1.0",
+            "text": "GPU physics engine and ray-traced renderer simulating the Franka Panda arm, classroom, cups, and cameras."
+          },
+          {
+            "title": "Isaac Lab",
+            "text": "Modular framework defining scenes, observations, actions, random resets, and success checks on top of Isaac Sim."
+          },
+          {
+            "title": "LeIsaac",
+            "text": "Course bridge adding scripted state-machine collectors, keyboard teleoperation, and LeRobot dataset recording."
+          },
+          {
+            "title": "LeRobot 0.4.4 (PyTorch 2.7.0)",
+            "text": "Standardized dataset format and training library offering Diffusion Policy, ACT, GR00T, SmolVLA, XVLA, pi0, and pi05."
+          },
+          {
+            "title": "Learned Policy",
+            "text": "Our trained neural network reading camera frames and joint states to predict smooth arm commands."
+          }
+        ]
+      }
+    },
+    {
+      "id": "workflow",
+      "act": "act1",
+      "kicker": "THE FEEDBACK LOOP",
+      "title": "Four repeating stages turn raw simulation into measured improvement",
+      "lead": "Teams configure a task, collect demonstrations, train and test a policy in rollouts, and verify dataset coverage before deciding what to change next.",
+      "body": [
+        "A rollout means running the trained policy autonomously in the simulator to measure how often it solves the task. Data verification works both before training (checking gaps early) and after evaluation (linking failures to missing data)."
+      ],
+      "notes": "This loop is the spine of the entire project. Notice that data verification is not a one-time checkbox at the end; it informs every new round of collection.",
+      "visual": {
+        "kind": "workflowLoop",
+        "caption": "Click each stage around the cycle to inspect its role and concrete output.",
+        "items": [
+          {
+            "id": "setup",
+            "title": "Task configuration",
+            "text": "Define the robot, objects, camera views, random starting ranges, lighting bounds, and exact success check.",
+            "output": "A task that resets and scores itself"
+          },
+          {
+            "id": "collect",
+            "title": "Data collection",
+            "text": "Run the scripted state machine or keyboard teleoperation to record successful demonstrations with metadata.",
+            "output": "A recorded LeRobot demonstration dataset"
+          },
+          {
+            "id": "train",
+            "title": "Training and rollout",
+            "text": "Train a policy on recorded frames, then test saved checkpoints in the untouched evaluation simulator.",
+            "output": "Measured rollout success rates and logs"
+          },
+          {
+            "id": "verify",
+            "title": "Data verification",
+            "text": "Check whether demonstrations cover required poses and lighting, and compare coverage against rollout failures.",
+            "output": "Coverage tables, figures, and next actions"
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-tasks",
+      "act": "act1",
+      "kicker": "PREDEFINED BENCHMARKS",
+      "title": "Every team picks one of three tabletop tasks",
+      "lead": "The repository provides three pick-and-place tasks on the same Franka arm, ranging from a 20-second cup stack to a 60-second block cleanup.",
+      "body": [
+        "Each attempt from a fresh reset until success or timeout is called an episode. Teams pick exactly one task so they can iterate deeply on data collection, verification, and training within a fixed GPU credit budget."
+      ],
+      "notes": "All three tasks share the same Franka robot and dual cameras, but they differ sharply in episode length, object count, and multi-step precision.",
+      "visual": {
+        "kind": "taskTrio",
+        "caption": "Compare the three provided tasks by tracked objects, goal condition, and episode timeout.",
+        "items": [
+          {
+            "id": "cup",
+            "name": "Cup Stacking",
+            "objects": "blue_cup, pink_cup",
+            "goal": "Blue cup within 2 cm of pink cup in x and y, and 8–10 cm higher.",
+            "seconds": 20,
+            "note": "ID: HCIS-CupStacking-SingleArm-v0. Two objects and a 20 s time limit."
+          },
+          {
+            "id": "cutlery",
+            "name": "Cutlery Arrangement",
+            "objects": "plate, fork, knife",
+            "goal": "Fork and knife each inside a 10×10 cm square centered 12 cm from plate center, fork at smaller x.",
+            "seconds": 40,
+            "note": "ID: HCIS-CutleryArrangement-SingleArm-v0. Two tools placed on opposite sides of a fixed plate."
+          },
+          {
+            "id": "blocks",
+            "name": "Toy Blocks Collection",
+            "objects": "green_block, blue_block, red_block, storage_box",
+            "goal": "All three blocks inside the 0.296×0.209 m box footprint shrunk 1 cm per side, 0–11 cm above box bottom.",
+            "seconds": 60,
+            "note": "ID: HCIS-ToyBlocksCollection-SingleArm-v0. Three blocks sorted into one box over 60 s."
+          }
+        ]
+      }
+    },
+    {
+      "id": "deliverables",
+      "act": "act1",
+      "kicker": "GRADING AND DEADLINES",
+      "title": "NTHU grades one report, a talk, and Q&A",
+      "lead": "Teams submit one zip archive containing an English report PDF and slides by 21 December 2026 at noon, then present live the next morning.",
+      "body": [
+        "At NTHU, grading splits 40% for the Technical Report (maximum 15 pages, English only, Entry Level scope), 30% for a 5-minute Group Presentation, and 30% for 10 minutes of Individual Q&A. Two members are chosen randomly on the spot to present.",
+        "The zip package (<group-id>_cp.zip) places report.pdf and presentation_slides.pdf (or .pptx) directly at the root with no extra folder. Each 6-member team also receives 50 GlowsAI GPU credits."
+      ],
+      "notes": "Notice how tightly the rubric rewards clarity and individual understanding: two randomly picked teammates present for five minutes, and every member answers an individual question.",
+      "visual": {
+        "kind": "deliverables",
+        "caption": "Review the seven mandatory report sections alongside the three required presentation themes and deadlines.",
+        "items": [
+          {
+            "n": 1,
+            "title": "Task Description",
+            "text": "Selected task, objects, initial state, goal state, state and action spaces, and success rule."
+          },
+          {
+            "n": 2,
+            "title": "Data Collection",
+            "text": "Episode counts, collector share (state machine vs teleoperation), dataset parameters, and visualizer screenshots."
+          },
+          {
+            "n": 3,
+            "title": "Policy Training",
+            "text": "Model architecture, simulator platform, training procedure, and key optimization hyperparameters."
+          },
+          {
+            "n": 4,
+            "title": "Experimental Results",
+            "text": "Verification axes, specs, coverage figures, rollout success inside vs outside coverage, loss curves, and screenshots."
+          },
+          {
+            "n": 5,
+            "title": "Discussion",
+            "text": "Failure analysis, impact of coverage, technical limits, future improvements, and key lessons."
+          },
+          {
+            "n": 6,
+            "title": "Work Distribution",
+            "text": "Responsibilities and percentage contribution for all six members, summing to exactly 100%."
+          },
+          {
+            "n": 7,
+            "title": "Resources",
+            "text": "Public links to the team GitHub fork, Hugging Face datasets, best checkpoint, and software citations."
+          }
+        ],
+        "extra": [
+          {
+            "title": "Task Description",
+            "text": "Explain the chosen task, problem setting, and Entry Level objectives clearly."
+          },
+          {
+            "title": "Pipeline and Method Modifications",
+            "text": "Detail declared collection edits, training choices, and verification specs."
+          },
+          {
+            "title": "Key Learnings and Insights",
+            "text": "Reflect critically on failures, negative results, and evidence-backed takeaways."
+          }
+        ],
+        "labels": {
+          "submission": "21 Dec 2026, 12:00 noon",
+          "presentation": "22 Dec 2026, 09:00–12:00",
+          "slot": "15-minute slot per group"
+        }
+      }
+    },
+    {
+      "id": "task-setup",
+      "act": "act2",
+      "kicker": "ACT 2 · TASK CONFIGURATION",
+      "title": "Every episode resets cup positions and room lighting",
+      "lead": "A task configuration defines the scene and resets four factors at every start so the robot cannot memorize one frozen tabletop.",
+      "body": [
+        "A reset returns the robot arm to its home pose and draws fresh starting conditions for a new episode. Cup rotations stay fixed so cups never spawn tipped over or roll off the table.",
+        "In our aligned Cup Stacking setup, each cup jitters within ±0.1 m of its center, lighting spans intensity 2500–8000 and 3000–6500 K, and the text mixes names and colors equally."
+      ],
+      "notes": "Press reset in the panel to see how much the tabletop shifts from one episode to the next. That randomization is exactly what forces a policy to use vision.",
+      "visual": {
+        "kind": "resetLab",
+        "caption": "Press reset to draw new random cup coordinates, light brightness, color temperature, and wording.",
+        "items": [
+          {
+            "title": "Object position jitter",
+            "text": "Blue and pink cups shift independently by ±0.1 m in x and y, resampled if closer than 0.11 m."
+          },
+          {
+            "title": "Light intensity",
+            "text": "The overhead RectLight varies randomly from 2500 to 8000 USD brightness units each episode."
+          },
+          {
+            "title": "Color temperature",
+            "text": "Light warmth varies from 3000 K (warm yellow) to 6500 K (cool daylight), changing pixel colors."
+          },
+          {
+            "title": "Task text wording",
+            "text": "Half the prompts name objects ('blue cup'), and half describe color ('blue object')."
+          }
+        ],
+        "labels": {
+          "reset": "Reset the scene"
+        }
+      }
+    },
+    {
+      "id": "collection",
+      "act": "act2",
+      "kicker": "DATA COLLECTION",
+      "title": "A seven-phase state machine records only successful stacking attempts",
+      "lead": "Demonstrations come from either a scripted state machine or keyboard teleoperation, and the recorder keeps only attempts that pass the success test.",
+      "body": [
+        "A state machine is a scripted program that reads object positions and steps through fixed motions. Keyboard teleoperation lets a human move the gripper with keys and mark successes manually.",
+        "Group 6 used the state machine for 100% of episodes with --use_lerobot_recorder. Importantly, --num_demos counts total attempts, not saved demonstrations, because failed attempts are discarded."
+      ],
+      "notes": "One subtle trap in the course tools is that asking for 40 demos actually runs 40 attempts. In Experiment 1, 40 attempts produced 24 saved demonstrations.",
+      "visual": {
+        "kind": "stateMachine",
+        "caption": "Step through the seven scripted phases to see how one demonstration moves from hover to release.",
+        "items": [
+          {
+            "title": "1. Hover",
+            "text": "Move the open gripper directly above the blue cup's randomized starting coordinates."
+          },
+          {
+            "title": "2. Approach",
+            "text": "Lower the gripper straight down around the blue cup without knocking it over."
+          },
+          {
+            "title": "3. Grasp",
+            "text": "Close both parallel fingers firmly onto the blue cup."
+          },
+          {
+            "title": "4. Lift",
+            "text": "Raise the grasped blue cup clear of the tabletop."
+          },
+          {
+            "title": "5. Move",
+            "text": "Translate horizontally until the blue cup hangs directly above the pink cup."
+          },
+          {
+            "title": "6. Lower",
+            "text": "Descend smoothly so the blue cup settles centered on top of the pink cup."
+          },
+          {
+            "title": "7. Release",
+            "text": "Open the fingers and hold; the recorder saves the episode only if the check passes."
+          }
+        ],
+        "labels": {
+          "attempt": "attempt",
+          "saved": "saved"
+        }
+      }
+    },
+    {
+      "id": "recorder",
+      "act": "act2",
+      "kicker": "INSIDE ONE EPISODE",
+      "title": "Each episode logs robot motion, cameras, and facts",
+      "lead": "The LeRobot recorder saves 595 frames per 20-second episode at 60 Hz, pairing policy inputs with extra metadata columns for coverage checks.",
+      "body": [
+        "A frame is one time-slice snapshot captured 60 times per second (60 Hz). The recorder skips the first 5 simulation steps after each reset so settled scenes enter the LeRobot dataset (a standardized folder of tables and MP4 videos).",
+        "The policy reads joint states, two RGB cameras, and actions; the verifier reads object positions, lighting, object colors, and task index."
+      ],
+      "notes": "Separating policy columns from verifier columns is a neat design. The policy never cheats by reading ground-truth cup coordinates; those columns exist solely for auditing and coverage checks.",
+      "visual": {
+        "kind": "recorder",
+        "caption": "Filter columns by role to see what the trained policy sees versus what the verifier checks.",
+        "items": [
+          {
+            "name": "observation.state",
+            "text": "9 float values: 7 Franka arm joint angles (rad) plus 2 finger positions (m).",
+            "role": "state"
+          },
+          {
+            "name": "observation.images.front",
+            "text": "480×640×3 RGB image from the fixed front camera viewing the tabletop.",
+            "role": "image"
+          },
+          {
+            "name": "observation.images.wrist",
+            "text": "480×640×3 RGB image from the wrist camera close to the gripper fingers.",
+            "role": "image"
+          },
+          {
+            "name": "action",
+            "text": "8 float targets: 7 absolute arm joint positions (rad) plus 1 gripper command (negative closes).",
+            "role": "action"
+          },
+          {
+            "name": "object_position.<name>",
+            "text": "3D coordinates [x, y, z] in meters for blue_cup and pink_cup relative to the environment origin.",
+            "role": "meta"
+          },
+          {
+            "name": "lighting.rect_light",
+            "text": "2 values recording the overhead light's intensity and color temperature in kelvin.",
+            "role": "meta"
+          },
+          {
+            "name": "object_color.<name>",
+            "text": "RGB diffuse color of each referenced cup, confirming object appearance stays constant.",
+            "role": "meta"
+          },
+          {
+            "name": "task_index",
+            "text": "Integer index pointing to the episode's exact text instruction in meta/tasks.parquet.",
+            "role": "meta"
+          }
+        ],
+        "labels": {
+          "policy": "seen by the policy",
+          "verifier": "seen by the verifier"
+        }
+      }
+    },
+    {
+      "id": "datasets",
+      "act": "act2",
+      "kicker": "THREE DATASET VERSIONS",
+      "title": "Three datasets grew from 24 to 125 episodes",
+      "lead": "Every dataset records 595 frames per 20-second episode at 60 Hz with 9 state values, 8 actions, and two 640×480 RGB views.",
+      "body": [
+        "We never overwrote an earlier dataset. Version 1 captured our 24-episode baseline; version 2 scaled up to 84 graded-valid demonstrations for Experiments 2 and 3; version 3 copied version 2 and added 41 targeted top-band demonstrations for Experiment 4."
+      ],
+      "notes": "Keeping immutable versioned datasets let us compare 30,000 versus 60,000 updates on the exact same 84 episodes before building version 3.",
+      "visual": {
+        "kind": "datasetBars",
+        "caption": "Compare episode counts, total frames, and collection attempts across our three recorded datasets.",
+        "items": [
+          {
+            "title": "v1 · cup-stacking-entry",
+            "text": "24 episodes (14,280 frames) from 40 attempts in 1 environment; shipped loose success check."
+          },
+          {
+            "title": "v2 · cup-stacking-entry-v2",
+            "text": "84 episodes (49,980 frames) from 160 attempts in 4 environments; 84/84 graded-valid; used in Exp 2 and 3."
+          },
+          {
+            "title": "v3 · cup-stacking-entry-v3",
+            "text": "125 episodes (74,375 frames): v2 plus 41 top-band demos from 160 targeted attempts; 125/125 graded-valid."
+          }
+        ],
+        "labels": {
+          "episodes": "Saved episodes",
+          "frames": "Total frames (60 Hz)",
+          "attempts": "State-machine attempts"
+        }
+      }
+    },
+    {
+      "id": "policy",
+      "act": "act2",
+      "kicker": "HOW THE POLICY WORKS",
+      "title": "Diffusion Policy denoises noise into 16-step action chunks",
+      "lead": "Starting from pure noise, Diffusion Policy repeatedly cleans up a short sequence of future robot commands conditioned on the last two observations.",
+      "body": [
+        "Instead of predicting one jerky joint move at a time, Diffusion Policy predicts an action chunk (16 future steps at once) through repeated denoising. The controller executes 8 steps, then observes again and re-plans.",
+        "While language-conditioned policies like GR00T, SmolVLA, or pi0 read the task text, Diffusion Policy and ACT ignore text and act purely from joint states and both cameras."
+      ],
+      "notes": "Think of denoising like sketching a clean trajectory out of static while looking at the two camera images. Executing 8 steps per chunk keeps arm motion smooth and responsive.",
+      "visual": {
+        "kind": "diffusionFlow",
+        "caption": "Step through the four stages of one Diffusion Policy inference and execution cycle.",
+        "items": [
+          {
+            "title": "1. Encode observations",
+            "text": "A ResNet-18 vision backbone processes the two most recent front and wrist camera frames plus 9 joint values."
+          },
+          {
+            "title": "2. Start from noise",
+            "text": "Sample a random 16×8 Gaussian noise tensor representing a rough candidate sequence of future actions."
+          },
+          {
+            "title": "3. Iterative denoising",
+            "text": "DDPM steps gradually remove noise conditioned on the visual and joint features to form a clean trajectory."
+          },
+          {
+            "title": "4. Execute half the chunk",
+            "text": "Send the first 8 predicted actions to the Franka arm, then capture fresh frames and repeat."
+          }
+        ],
+        "labels": {
+          "horizon": "16 actions predicted",
+          "execute": "8 actions executed"
+        }
+      }
+    },
+    {
+      "id": "recipe",
+      "act": "act2",
+      "kicker": "FIXED TRAINING RECIPE",
+      "title": "One fixed recipe trained all four policy runs",
+      "lead": "Every experiment trained the same ResNet-18 Diffusion Policy with Adam and seed 1000 on one NVIDIA L40S, changing only dataset and update count.",
+      "body": [
+        "During training, we save periodic checkpoints (frozen snapshots of the model weights). One epoch means one full pass over every frame in the dataset; at batch size 8, larger datasets take fewer epochs per 30,000 updates."
+      ],
+      "notes": "Locking the architecture, optimizer, batch size, and seed lets us attribute differences to data and training length rather than random hyperparameter tweaks.",
+      "visual": {
+        "kind": "policyRecipe",
+        "caption": "Inspect the architecture, optimization hyperparameters, and hardware held fixed across Experiments 1 through 4.",
+        "items": [
+          {
+            "title": "Architecture",
+            "values": [
+              "Diffusion Policy (DDPM)",
+              "ResNet-18 visual encoder",
+              "2 observation steps conditioned",
+              "16-step prediction horizon",
+              "8 actions executed per chunk"
+            ]
+          },
+          {
+            "title": "Optimization",
+            "values": [
+              "Adam optimizer",
+              "Learning rate 0.0001",
+              "Weight decay 0.000001",
+              "Cosine schedule, 500 warm-up steps",
+              "Batch size 8, training seed 1000"
+            ]
+          },
+          {
+            "title": "Compute and checkpoints",
+            "values": [
+              "GlowsAI, 1 NVIDIA L40S GPU",
+              "Driver 580.126.09",
+              "Isaac Sim 5.1.0, LeRobot 0.4.4, PyTorch 2.7.0",
+              "Checkpoints every 7.5k (Exp 2, 4) or 15k (Exp 3)",
+              "Exp 2 full 4 h 35 min run: ~2.3 of 50 credits"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rollout",
+      "act": "act2",
+      "kicker": "EVALUATION PROTOCOL",
+      "title": "Fifty untouched trials test checkpoints on identical starts",
+      "lead": "Every rollout runs the unmodified course evaluator for 50 trials at a fixed random seed, scoring each 20-second attempt against the graded cup rule.",
+      "body": [
+        "A seed fixes the pseudo-random sequence of cup starts and lights, so two checkpoints tested on seed 42 face the exact same 50 tabletop setups. Success rate is simply successes divided by total trials."
+      ],
+      "notes": "Hovering over trials in the panel previews our actual Experiment 3 seed 42 evaluation. Every trial log saves its starting poses, lighting, and pass-or-fail verdict.",
+      "visual": {
+        "kind": "rolloutTrials",
+        "caption": "Explore the 50 real trials from Experiment 3 checkpoint 060000 on seed 42 by start cell and outcome.",
+        "items": [
+          {
+            "title": "Untouched evaluator",
+            "text": "All rollouts run the unmodified eval/cup_stacking_eval.py verified by SHA-256 checksum."
+          },
+          {
+            "title": "50 trials, 20 seconds each",
+            "text": "Each trial stops as soon as the blue cup meets the graded stack check, or fails at 20 s."
+          },
+          {
+            "title": "Fixed seeds for fair comparison",
+            "text": "Seed 42 tests every experiment on identical starts; Experiments 3 and 4 add seed 43 for 100 pooled trials."
+          }
+        ],
+        "labels": {
+          "success": "Stacked",
+          "failure": "Failed"
+        }
+      }
+    },
+    {
+      "id": "verification",
+      "act": "act2",
+      "kicker": "DATA VERIFICATION STACK",
+      "title": "Five semantic-web layers turn dataset coverage into auditable checks",
+      "lead": "Each dataset gets one verification store built from an ontology, OWL, RDF Turtle facts, SHACL rules, and SPARQL queries.",
+      "body": [
+        "An ontology defines shared concepts like episodes and positions; OWL gives them formal logic; RDF stores facts in readable Turtle text; SHACL runs numeric bounds and count checks; SPARQL queries the store for custom answers.",
+        "Teams state target ranges in a small Turtle file called a spec. Running verify prints ERROR, VIOLATION, WARNING, and RESULT lines, exiting 0 if all specs pass and 1 otherwise."
+      ],
+      "notes": "Why use five layers instead of a quick Python script? Keeping dataset facts, specs, and findings in one RDF store makes coverage rules reusable, self-describing, and queryable across datasets.",
+      "visual": {
+        "kind": "verificationStack",
+        "caption": "Click each layer from vocabulary to query to see its plain role and real syntax snippet.",
+        "items": [
+          {
+            "title": "Ontology",
+            "text": "Shared domain vocabulary naming datasets, episodes, task objects, factor values, and coverage requirements.",
+            "snippet": "cp:Episode, cp:TaskObject, cp:CoverageGrid"
+          },
+          {
+            "title": "OWL (Web Ontology Language)",
+            "text": "Formal Description Logic definitions specifying how classes and properties relate cleanly.",
+            "snippet": "spec:blue_cup a cp:TaskObject ."
+          },
+          {
+            "title": "RDF / Turtle",
+            "text": "Compact text triples recording every episode's first-frame values, specs, and findings in one store.",
+            "snippet": "cp:minEpisodesPerCell 2 ."
+          },
+          {
+            "title": "SHACL Validation",
+            "text": "Executable shapes that check numeric intervals, count episodes per grid cell, and flag violations.",
+            "snippet": "cp:areaXMin 8.80 ; cp:areaXMax 9.00 ;"
+          },
+          {
+            "title": "SPARQL Queries",
+            "text": "Local query language letting teams ask custom questions of the store without writing parsers.",
+            "snippet": "SELECT (COUNT(?e) AS ?n) WHERE { ?e a cp:Episode }"
+          }
+        ],
+        "labels": {
+          "store": "one store per dataset"
+        }
+      }
+    },
+    {
+      "id": "axes",
+      "act": "act2",
+      "kicker": "STAR-GEN GENERALIZATION AXES",
+      "title": "Three axes check object positions, lighting, and wording",
+      "lead": "Inspired by the STAR-Gen taxonomy, the course checks three generalization axes, and teams must verify at least one.",
+      "body": [
+        "A generalization axis is one factor of variation a policy should handle. Group 6 chose Object Poses as our primary report axis and also checked Image Augmentations as a secondary quality gate in the same run."
+      ],
+      "notes": "Because Diffusion Policy ignores the task text instruction, checking Object Properties would not affect our policy directly. Object Poses and lighting directly match what our cameras see.",
+      "visual": {
+        "kind": "axesPicker",
+        "caption": "Select each STAR-Gen axis to see what factor it measures and whether Group 6 verified it.",
+        "items": [
+          {
+            "id": "poses",
+            "name": "Object Poses",
+            "code": "VB-POSE",
+            "factor": "Initial object positions (x, y)",
+            "text": "Our primary report axis: checks whether demonstrations start evenly across the blue and pink cup spawn boxes.",
+            "used": true
+          },
+          {
+            "id": "aug",
+            "name": "Image Augmentations",
+            "code": "V-AUG",
+            "factor": "Scene RectLight intensity and color temperature",
+            "text": "Our secondary quality gate: verified in every run so lighting diversity is measured alongside cup poses.",
+            "used": true
+          },
+          {
+            "id": "props",
+            "name": "Object Properties",
+            "code": "S-PROP",
+            "factor": "Referring to objects by name versus color in task text",
+            "text": "Not verified as a spec axis because Diffusion Policy ignores language text, though collection samples both forms 50/50.",
+            "used": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "coverage-math",
+      "act": "act2",
+      "kicker": "HOW COVERAGE IS COMPUTED",
+      "title": "A coverage grid turns tabletop ranges into counts",
+      "lead": "You pick the evaluator's start rectangle, divide it into equal cells, set a minimum count per cell, and count each episode's first frame.",
+      "body": [
+        "A coverage grid tests whether every corner of the allowed starting box has enough examples. If an episode's first frame lands even a few millimeters outside the box, the verifier emits a WARNING and excludes that position from grid counts."
+      ],
+      "notes": "Try changing the grid size or minimum threshold in the panel. With our real v2 blue-cup positions, you can immediately see why a 2×2 grid with minimum 2 passes while finer grids expose sparse corners.",
+      "visual": {
+        "kind": "coverageMath",
+        "caption": "Adjust grid divisions and minimum episode threshold on our real v2 blue-cup starts to see coverage recompute.",
+        "items": [
+          {
+            "title": "Match the eval area",
+            "text": "Set areaXMin/Max and areaYMin/Max to the exact box the evaluator draws from, avoiding impossible or blind zones."
+          },
+          {
+            "title": "Split into grid cells",
+            "text": "Divide the 20×20 cm cup box into a 2×2 grid of four 10×10 cm cells."
+          },
+          {
+            "title": "Count first frames against a minimum",
+            "text": "Require at least 2 episodes per cell using frame 0 coordinates; out-of-box starts trigger warnings and do not count."
+          }
+        ],
+        "labels": {
+          "cells": "Grid cells",
+          "minimum": "Min episodes per cell"
+        }
+      }
+    },
+    {
+      "id": "task-choice",
+      "act": "act3",
+      "kicker": "ACT 3 · OUR TASK CHOICE",
+      "title": "We picked Cup Stacking for fast, clean iteration",
+      "lead": "On 12 December 2026 Group 6 selected Cup Stacking because it has the shortest episodes, fewest objects, one grasp, and a clear geometry test.",
+      "body": [
+        "Data collection and rollout time scale directly with episode length. At 20 seconds per episode instead of 40 or 60, Cup Stacking let us complete four full collect-verify-train-evaluate cycles on a single L40S GPU."
+      ],
+      "notes": "Picking the cleanest task was a deliberate engineering trade-off. Faster episodes bought us room for strict audits, checkpoint sweeps, a second evaluation seed, and a fourth targeted experiment.",
+      "visual": {
+        "kind": "taskRank",
+        "caption": "Compare the three tasks by episode duration and object count to see why Cup Stacking ranked easiest.",
+        "items": [
+          {
+            "name": "Cup Stacking",
+            "seconds": 20,
+            "objects": 2,
+            "why": "Shortest 20 s episodes, two cups, one grasp, and a simple x/y/z stacking test."
+          },
+          {
+            "name": "Cutlery Arrangement",
+            "seconds": 40,
+            "objects": 3,
+            "why": "Double the episode length with two separate tools positioned relative to a plate."
+          },
+          {
+            "name": "Toy Blocks Collection",
+            "seconds": 60,
+            "objects": 4,
+            "why": "Longest 60 s episodes requiring three distinct blocks placed inside one storage box."
+          }
+        ]
+      }
+    },
+    {
+      "id": "goal-lab",
+      "act": "act3",
+      "kicker": "THE GRADED GOAL",
+      "title": "Success requires 2 cm alignment and 8–10 cm height",
+      "lead": "In the evaluator, blue_cup starts near (8.90, 6.48) m and pink_cup near (9.10, 6.48) m, and success requires all three offset bounds at once.",
+      "body": [
+        "At reset, both cups jitter independently by ±0.1 m in x and y (z = 1.0 m) with at least 0.11 m separating their centers. Within 20 simulated seconds, the blue cup must sit within ±0.02 m in x and y and 0.08–0.10 m above the pink cup."
+      ],
+      "notes": "Slide dx, dy, and dz in the interactive goal lab to feel how tight a 2-centimeter tolerance is compared with the shipped state machine's looser 5-centimeter rule.",
+      "visual": {
+        "kind": "goalLab",
+        "caption": "Drag the x, y, and z offset sliders to see exactly when the graded stacking condition turns true.",
+        "labels": {
+          "dx": "Side offset x (|dx| ≤ 2 cm)",
+          "dy": "Depth offset y (|dy| ≤ 2 cm)",
+          "dz": "Height offset z (8–10 cm)",
+          "height": "Vertical stack height",
+          "topView": "Top-down alignment",
+          "sideView": "Side elevation"
+        }
+      }
+    },
+    {
+      "id": "specs",
+      "act": "act3",
+      "kicker": "OUR VERIFICATION SPECS",
+      "title": "Both specs match the exact graded evaluator boxes",
+      "lead": "We defined 2×2 grids with at least 2 episodes per cell on both cup start boxes and the full RectLight range.",
+      "body": [
+        "Matching the evaluator's exact bounds guarantees every rollout start is classifiable. Splitting each 20 cm cup box into 10 cm cells and requiring 2 demos per cell prevents a single lucky recording from passing a cell while staying reachable in one run."
+      ],
+      "notes": "Object Poses is the axis we argue from in our report, while Image Augmentations runs in the same verify call so we always know whether lighting stayed balanced.",
+      "visual": {
+        "kind": "specLab",
+        "caption": "Toggle between our Object Poses spec and Image Augmentations spec to inspect their exact bounds.",
+        "items": [
+          {
+            "title": "Object Poses (Primary · object_pose.ttl)",
+            "text": "Blue cup x 8.80–9.00 m, y 6.38–6.58 m; pink cup x 9.00–9.20 m, y 6.38–6.58 m; 2×2 grid of 10 cm cells; ≥2 episodes per cell."
+          },
+          {
+            "title": "Image Augmentations (Secondary · image_augmentation.ttl)",
+            "text": "RectLight intensity 2500–8000 (split at 5250) and color temperature 3000–6500 K (split at 4750 K); 2×2 bins; ≥2 episodes per cell."
+          }
+        ]
+      }
+    },
+    {
+      "id": "collection-changes",
+      "act": "act3",
+      "kicker": "DECLARED COLLECTION EDITS",
+      "title": "Seven collection edits aligned recording with the untouched evaluator",
+      "lead": "Under course spec section 5.4.3, we widened recording spawn and light ranges to match eval/cup_stacking_eval.py while leaving the evaluator completely untouched.",
+      "body": [
+        "With stock recording defaults, both cup boxes and light ranges were much narrower than the evaluator's, making our specs unreachable. From Experiment 2 onward we also tightened the state-machine success check from ±5 cm x/y (no z check) to the exact graded ±2 cm x/y and 8–10 cm z.",
+        "In Experiment 4 we added collection-only start profiles (full, top_band, top_left, top_right) via CUP_STACKING_COLLECTION_PROFILE to sample weak cells."
+      ],
+      "callout": {
+        "label": "Evaluator untouched",
+        "text": "eval/cup_stacking_eval.py was never modified; its SHA-256 hash matched upstream across every run."
+      },
+      "notes": "Every row in this table affects only what demonstrations get recorded. The graded rollout always loads its own unmodified ranges from eval/cup_stacking_eval.py.",
+      "visual": {
+        "kind": "collectionDelta",
+        "caption": "Compare all seven stock recording settings against Group 6's declared collection-side values.",
+        "items": [
+          {
+            "setting": "blue_cup init_state.pos",
+            "stock": "(8.95, 6.52, 1.0) m",
+            "ours": "(8.90, 6.48, 1.0) m",
+            "why": "Matches eval spawn center"
+          },
+          {
+            "setting": "pink_cup init_state.pos",
+            "stock": "(9.07, 6.43, 1.0) m",
+            "ours": "(9.10, 6.48, 1.0) m",
+            "why": "Matches eval spawn center"
+          },
+          {
+            "setting": "blue_cup x/y jitter",
+            "stock": "-0.05..0.05 m",
+            "ours": "-0.1..0.1 m",
+            "why": "Covers full eval start box"
+          },
+          {
+            "setting": "pink_cup x/y jitter",
+            "stock": "0.02..0.05 m",
+            "ours": "-0.1..0.1 m",
+            "why": "Covers full eval start box"
+          },
+          {
+            "setting": "RectLight intensity",
+            "stock": "4500..5500",
+            "ours": "2500..8000",
+            "why": "Makes lighting spec reachable"
+          },
+          {
+            "setting": "RectLight temperature",
+            "stock": "5300..5900 K",
+            "ours": "3000..6500 K",
+            "why": "Matches eval light warmth"
+          },
+          {
+            "setting": "reference_weights",
+            "stock": "name 0.99 / color 0.01",
+            "ours": "0.5 / 0.5",
+            "why": "Matches eval's equal wording mix"
+          }
+        ]
+      }
+    },
+    {
+      "id": "pipeline",
+      "act": "act3",
+      "kicker": "AUTOMATED EXECUTION",
+      "title": "One script chains eight stages and audits stacks",
+      "lead": "Our wrapper run_entry_cup_stack.sh automates setup through comparison, writes summary.md, and runs a strict CPU audit on every saved demonstration's final frame.",
+      "body": [
+        "Because the upstream store.py --json flag crashes with a Decimal serialization error whenever lighting bounds are included, our pipeline reads plain-text reports and leaves the course script unmodified."
+      ],
+      "notes": "Automating all eight stages eliminated manual flag errors after Experiment 1 and made checkpoint sweeps and multi-seed rollouts repeatable with one command.",
+      "visual": {
+        "kind": "pipelineStepper",
+        "caption": "Walk through all eight automated stages in execution order with their representative commands.",
+        "items": [
+          {
+            "title": "1. Setup",
+            "text": "Verify Conda is inactive, check FFmpeg and virtualenvs, and verify clean git and eval state.",
+            "command": "bash team_docs/setup_team_env.sh --yes --skip-login"
+          },
+          {
+            "title": "2. Collect",
+            "text": "Run the scripted state machine in 1 or 4 parallel environments and save successful episodes.",
+            "command": "python scripts/datagen/generate.py --task HCIS-CupStacking-SingleArm-v0 --record --use_lerobot_recorder ..."
+          },
+          {
+            "title": "3. Ingest",
+            "text": "Extract episode counts, first-frame cup coordinates, and lighting into the dataset RDF store.",
+            "command": "uv run python scripts/store.py ingest --dataset datasets/<user>/<repo>"
+          },
+          {
+            "title": "4. Verify",
+            "text": "Check both pose and lighting Turtle specs in plain text, avoiding the upstream --json Decimal bug.",
+            "command": "uv run python scripts/store.py verify --store stores/<repo> --spec my_specs/cup_stacking/object_pose.ttl ..."
+          },
+          {
+            "title": "5. Audit",
+            "text": "Inspect every demonstration's last-frame object_position against the graded ±2 cm and 8–10 cm rule.",
+            "command": "uv run python team_docs/tools/audit_cup_stack_demos.py --strict datasets/<user>/<repo>"
+          },
+          {
+            "title": "6. Train",
+            "text": "Train Diffusion Policy on L40S with seed 1000, saving periodic checkpoints and interval losses.",
+            "command": "lerobot-train --policy.type=diffusion --batch_size=8 --seed=1000 ..."
+          },
+          {
+            "title": "7. Rollout",
+            "text": "Evaluate saved checkpoints headlessly on untouched eval/cup_stacking_eval.py for 50 trials per seed.",
+            "command": "python scripts/rollout.py --task=eval/cup_stacking_eval.py --eval_rounds=50 --seed=42 ..."
+          },
+          {
+            "title": "8. Compare",
+            "text": "Compare rollout JSONL logs against both dataset specs to measure in-distribution success and plot figures.",
+            "command": "uv run python scripts/store.py compare --store stores/<repo> --rollout-log outputs/rollout/<ts>.jsonl ..."
+          }
+        ]
+      }
+    },
+    {
+      "id": "timeline",
+      "act": "act3",
+      "kicker": "FOUR EXPERIMENTS IN ORDER",
+      "title": "Each experiment answered a question from the last",
+      "lead": "Over four days we moved from a 22% baseline to 42%, reached our 45% pooled peak at 60,000 updates, and tested targeted data at 39%.",
+      "body": [
+        "Every run left an immutable code commit, dataset version, and rollout log. Instead of changing random settings, each experiment tested one explicit hypothesis from the previous evaluation."
+      ],
+      "notes": "Use this timeline as our roadmap for the next five slides. Notice how Experiment 3's per-cell analysis directly motivated Experiment 4.",
+      "visual": {
+        "kind": "timeline",
+        "caption": "Trace the four sequential experiments from baseline collection to targeted top-band testing.",
+        "items": [
+          {
+            "label": "Exp 1 · 16 Dec (aaa5267)",
+            "change": "Baseline: 24 demos from 40 attempts (loose check), 20k updates",
+            "result": "11/50 (22%)"
+          },
+          {
+            "label": "Exp 2 · 17 Dec (31d0c66)",
+            "change": "84 graded-valid demos (v2, 4 envs), 30k updates, strict audit",
+            "result": "21/50 (42%)"
+          },
+          {
+            "label": "Exp 3 · 18 Dec (c6c32b7)",
+            "change": "Reuse v2, double training to 60k updates, add seed 43",
+            "result": "45/100 (45%)"
+          },
+          {
+            "label": "Exp 4 · 19 Dec (60fdeb6)",
+            "change": "Add 41 top-band demos into v3 (125 eps), retrain 30k updates",
+            "result": "39/100 (39%)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exp1",
+      "act": "act3",
+      "kicker": "EXPERIMENT 1 · BASELINE",
+      "title": "Twenty-four baseline demos reached 22% with one gap",
+      "lead": "Our 16 December baseline (code aaa5267, run exp01-diffusion-40) stacked 11 of 50 trials (22%, Wilson 95% CI 12.8–35.2%) on seed 42.",
+      "body": [
+        "A Wilson confidence interval is a statistical range showing where the true success rate likely lies for a small trial count. A trial is in-distribution when its starting poses and lighting fall inside cells covered by the training dataset."
+      ],
+      "notes": "Experiment 1 proved the pipeline end to end and caught two real flaws immediately: one blue cell had only a single demonstration, and the shipped state machine saved loose stacks.",
+      "visual": {
+        "kind": "expCard",
+        "exp": "exp1",
+        "caption": "Inspect Experiment 1's core question, setup, evidence, and takeaway alongside its recorded stats.",
+        "items": [
+          {
+            "label": "Question",
+            "text": "Does a 40-attempt baseline work end to end, and do covered starts succeed more often than uncovered ones?"
+          },
+          {
+            "label": "Change",
+            "text": "40 attempts in 1 env saved 24 v1 demos (60%) under the shipped loose check; trained 20,000 updates (11.2 epochs, 51 min 7 s, loss 0.006)."
+          },
+          {
+            "label": "Evidence",
+            "text": "11/50 (22%) on seed 42; blue 3/4 cells (LT had 1 demo, exit 1), pink 4/4, light 4/4; 36/50 trials in coverage: 8/36 vs 3/14 outside (Fisher exact p = 1.0)."
+          },
+          {
+            "label": "Takeaway",
+            "text": "With only 14 outside trials (0.79 pp gap), coverage alone did not separate outcomes, and the loose success check left v1 unaudited."
+          }
+        ]
+      }
+    },
+    {
+      "id": "exp2",
+      "act": "act3",
+      "kicker": "EXPERIMENT 2 · VALID DATA",
+      "title": "More graded-valid demonstrations nearly doubled stacking success to 42%",
+      "lead": "On 17 December (code 31d0c66, run exp02-diffusion-160), 84 audited demos and 30,000 updates lifted seed-42 success from 22% to 42%.",
+      "body": [
+        "A Fisher exact test computes the probability that the difference between two small count tables occurred by chance. Comparing 21/50 against 11/50 gives two-sided p = 0.053 (0.026 one-sided), a borderline gain driven by three bundled changes."
+      ],
+      "notes": "Notice the startling checkpoint sweep in Experiment 2: the policy scored 0 out of 50 at 7.5k, 15k, and 22.5k updates before jumping straight to 21 out of 50 at 30k.",
+      "visual": {
+        "kind": "expCard",
+        "exp": "exp2",
+        "caption": "Review Experiment 2's jump from 11/50 to 21/50, full 4/4 coverage, and strict 84/84 audit.",
+        "items": [
+          {
+            "label": "Question",
+            "text": "Will more demonstrations audited strictly against the graded stacking criterion improve rollout accuracy and fill every coverage cell?"
+          },
+          {
+            "label": "Change",
+            "text": "160 attempts across 4 envs saved 84 v2 demos (52.5%) under the tightened graded check; trained 30,000 updates (4.8 epochs, 1 h 15 min, loss 0.004)."
+          },
+          {
+            "label": "Evidence",
+            "text": "21/50 (42%, CI 29.4–55.8%) at 30k, but 0/50 at 7.5k, 15k, and 22.5k; 4/4 on all grids; 84/84 audit; 50/50 trials in distribution; 8 boundary warnings across 7 episodes."
+          },
+          {
+            "label": "Takeaway",
+            "text": "Success nearly doubled (+20 pp, Fisher p = 0.053), though data size, strict validity, and longer training changed together; blue RB still hit only 1/8 with 43 demos."
+          }
+        ]
+      }
+    },
+    {
+      "id": "exp3",
+      "act": "act3",
+      "kicker": "EXPERIMENT 3 · BEST MODEL",
+      "title": "Training 60,000 updates reached our 45% pooled peak",
+      "lead": "On 18 December (code c6c32b7, run exp03-diffusion-60k), training v2 twice as long reached 46% on seed 42 and 44% on seed 43.",
+      "body": [
+        "Pooling both seeds gives 45/100 (45%, CI 36–55%). The two-episode edge over Experiment 2 on seed 42 is statistically flat (Fisher p ≈ 0.84), yet per-cell logs uncovered a sharp north-south gap across blue-cup starts."
+      ],
+      "notes": "Checkpoint 060000 from Experiment 3 is our best measured model and is published publicly on Hugging Face. Its per-cell breakdown also revealed the weak top band.",
+      "visual": {
+        "kind": "expCard",
+        "exp": "exp3",
+        "caption": "Inspect Experiment 3's 60k schedule, two-seed agreement, non-monotonic checkpoints, and top-band weakness.",
+        "items": [
+          {
+            "label": "Question",
+            "text": "Does doubling training updates on v2 raise accuracy further, and does performance hold on a fresh evaluation seed?"
+          },
+          {
+            "label": "Change",
+            "text": "Reused v2 unchanged (84 graded-valid demos); trained 60,000 updates (9.6 epochs, 2 h 30 min 27 s, loss 0.003); saved checkpoints every 15,000 updates."
+          },
+          {
+            "label": "Evidence",
+            "text": "Seed 42 sweep: 0/50 (15k), 19/50 (30k), 6/50 (45k), 23/50 (60k); seed 43 at 60k: 22/50; pooled 45/100; blue top band 11/51 (22%) vs bottom 34/49 (69%)."
+          },
+          {
+            "label": "Takeaway",
+            "text": "Checkpoint 060000 is our best measured policy (Sunnyshineshow/exp03-diffusion-60k), and blue top-band scarcity (20/84 demos, 24%) pointed straight to Experiment 4."
+          }
+        ]
+      }
+    },
+    {
+      "id": "exp4",
+      "act": "act3",
+      "kicker": "EXPERIMENT 4 · NEGATIVE RESULT",
+      "title": "Tripling top-band demonstrations did not lift top-band stacking accuracy",
+      "lead": "On 19 December (code 60fdeb6, run exp04-diffusion-v3), adding 41 top-band demos into v3 and retraining 30,000 updates scored 39/100 pooled.",
+      "body": [
+        "Top-band demos grew from 20/84 (24%) to 61/125 (49%), yet top-band success stayed at 10/51 (20%) versus 11/51 (22%) in Experiment 3. Because 30,000 updates gave only 3.2 passes over v3 versus 9.6 in Experiment 3, under-training is a clear caveat."
+      ],
+      "notes": "A clean negative result is valuable science. We report 39/100 honestly along with its under-training confound instead of pretending targeted data worked.",
+      "visual": {
+        "kind": "expCard",
+        "exp": "exp4",
+        "caption": "Examine Experiment 4's targeted v3 dataset, 39/100 pooled score, and the 3.2-epoch confound.",
+        "items": [
+          {
+            "label": "Question",
+            "text": "Will adding graded-valid demonstrations specifically in the weak blue top band raise top-band and overall success?"
+          },
+          {
+            "label": "Change",
+            "text": "Copied v2 and added 17 top_left (120 attempts) plus 24 top_right demos (40 attempts) into v3 (125 eps, 74,375 frames); retrained 30,000 updates (3.2 epochs, 1 h 14 min 36 s)."
+          },
+          {
+            "label": "Evidence",
+            "text": "20/50 seed 42 (40%), 19/50 seed 43 (38%), pooled 39/100 (CI 30–49%); top band 10/51 (20%), bottom 29/49 (59%); Fisher vs Exp 3 p ≈ 0.47; audit 125/125, coverage 4/4."
+          },
+          {
+            "label": "Takeaway",
+            "text": "Clean negative result: more top-band demos did not beat Experiment 3 at 30k updates, though a longer 45k–60k run on v3 remains untested."
+          }
+        ]
+      }
+    },
+    {
+      "id": "experiment-board",
+      "act": "act3",
+      "kicker": "HEADLINE COMPARISON",
+      "title": "Only Experiment 1 to 2 moved performance meaningfully",
+      "lead": "Across four experiments (22%, 42%, 45%, and 39%), confidence intervals overlap widely after Experiment 2 and pairwise Fisher tests confirm flat plateaus.",
+      "notes": "Encourage the audience to compare bars directly. With 50 to 100 trials per policy, a 4 to 6 percentage-point swing sits well inside sampling noise.",
+      "visual": {
+        "kind": "successBoard",
+        "caption": "Select any two experiment bars to inspect their Wilson 95% confidence intervals and pairwise Fisher exact p-value.",
+        "items": [
+          {
+            "title": "How to read Wilson error bars",
+            "text": "With 50 trials, a 42% rate spans 29.4–55.8%. Pooling 100 trials in Experiments 3 and 4 narrows intervals to about ±10 points."
+          },
+          {
+            "title": "What pairwise Fisher tests show",
+            "text": "Exp 1→2 is borderline significant (p = 0.053 two-sided); pooled counts give p ≈ 0.86 for Exp 2→3 and p ≈ 0.47 for Exp 3→4, so both later pairs are statistically indistinguishable."
+          }
+        ],
+        "labels": {
+          "hint": "Click any two bars to compute their two-sided Fisher exact p-value."
+        }
+      }
+    },
+    {
+      "id": "checkpoint-sweep",
+      "act": "act3",
+      "kicker": "CHECKPOINT BEHAVIOR",
+      "title": "Rollout success jumped late and dipped sharply mid-schedule",
+      "lead": "Policy accuracy did not climb smoothly with training steps: Experiment 2 stayed at 0/50 until 30k, and Experiment 3 dropped from 38% to 12% at 45k.",
+      "notes": "This is one of our strongest practical warnings for future students: never assume a halfway checkpoint is usable without running actual rollouts.",
+      "visual": {
+        "kind": "checkpointSweep",
+        "caption": "Toggle between Experiment 2 and Experiment 3 checkpoints on seed 42 to inspect the non-monotonic curve.",
+        "items": [
+          {
+            "title": "Experiment 2 late emergence",
+            "text": "Checkpoints 007500, 015000, and 022500 all scored 0/50 even as loss hit 0.006, before 030000 reached 21/50 (42%)."
+          },
+          {
+            "title": "Experiment 3 mid-run dip",
+            "text": "On seed 42, success moved from 0/50 (15k) to 19/50 (30k), plunged to 6/50 (45k), and peaked at 23/50 (60k)."
+          }
+        ]
+      }
+    },
+    {
+      "id": "loss-curves",
+      "act": "act3",
+      "kicker": "TRAINING LOSS VS REALITY",
+      "title": "Smoothly falling training loss never guaranteed a stacking policy",
+      "lead": "Logged every 200 updates from train.log, loss dropped smoothly from ~0.8 to 0.003–0.005 while real rollout performance stayed volatile.",
+      "notes": "Because W&B signup failed after Experiment 1, we parsed every 200-step interval straight from train.log. Notice how similar the loss curves look despite huge rollout swings.",
+      "visual": {
+        "kind": "lossChart",
+        "caption": "Compare Experiment 3 (60k updates) and Experiment 4 (30k updates) training loss on a logarithmic scale.",
+        "items": [
+          {
+            "title": "Near-identical smooth decay",
+            "text": "Experiment 3 fell from 0.797 to 0.003 across 60,000 updates; Experiment 4 fell from 0.801 to 0.004–0.005 across 30,000 updates."
+          },
+          {
+            "title": "Loss measures fit, not stacking",
+            "text": "In Experiment 2, loss was already 0.006 at 22,500 updates with 0/50 rollouts succeeded. Always evaluate checkpoints in simulation."
+          }
+        ]
+      }
+    },
+    {
+      "id": "coverage-results",
+      "act": "act3",
+      "kicker": "VERIFICATION OUTCOMES",
+      "title": "Datasets v2 and v3 passed every spec and audit",
+      "lead": "After Experiment 1 missed one blue-cup cell, versions 2 and 3 hit 4/4 on all three grids and passed 84/84 and 125/125 final-frame audits.",
+      "body": [
+        "Tiny physics drifts of a few millimeters triggered boundary warnings (2 in v1, 8 across 7 episodes in v2, and 5 blue plus 4 pink in v3). Those outlier starts were excluded from grid counts yet kept in training."
+      ],
+      "notes": "Switch datasets and axes in the explorer to inspect actual cell counts and see how targeted collection shifted blue-cup density from v2 to v3.",
+      "visual": {
+        "kind": "coverageExplorer",
+        "caption": "Switch between v1, v2, and v3 and toggle blue cup, pink cup, and lighting grids to inspect exact cell counts.",
+        "items": [
+          {
+            "title": "v1 (Exp 1) · Failed pose spec",
+            "text": "Blue 3/4 (LT had 1 demo, exit 1), pink 4/4, lighting 4/4; 2 boundary warnings excluded; final stacks not audited."
+          },
+          {
+            "title": "v2 (Exp 2, 3) · Full pass",
+            "text": "4/4 on all three grids; 84/84 strict audit; 8 boundary warnings across 7 episodes (4 blue + 4 pink); 50/50 trials in distribution."
+          },
+          {
+            "title": "v3 (Exp 4) · Top band fortified",
+            "text": "4/4 on all three grids; 125/125 strict audit; 5 blue + 4 pink boundary warnings; blue LT rose from 5 to 20 demos."
+          }
+        ]
+      }
+    },
+    {
+      "id": "cell-analysis",
+      "act": "act3",
+      "kicker": "PER-CELL FAILURE PATTERN",
+      "title": "Top-band blue starts failed far more than bottom starts",
+      "lead": "Pooling 100 trials per policy, the blue top band succeeded at 22% in Experiment 3 and 20% in Experiment 4, versus 69% and 59% below.",
+      "body": [
+        "In Experiment 3, per-cell success tracked RB 14/16 (88%), LB 20/33 (61%), RT 8/19 (42%), and LT 3/32 (9%). In Experiment 4, RB was 8/16 (50%), LB 21/33 (64%), RT 6/19 (32%), and LT 4/32 (13%).",
+        "Each cell has only 16–33 trials, and rollout logs omit final poses, so these are start-cell associations rather than proven grasp or placement diagnoses."
+      ],
+      "notes": "Look closely at the top-left cell (LT): quadrupling its training demonstrations from 5 to 20 moved success only from 3/32 to 4/32.",
+      "visual": {
+        "kind": "perCell",
+        "caption": "Compare pooled 100-trial blue-cup cell success rates and demo counts between Experiment 3 and Experiment 4.",
+        "items": [
+          {
+            "title": "Top band (RT + LT, y ≥ 6.48 m)",
+            "text": "Demos rose from 20/84 (24%) to 61/125 (49%), yet success stayed flat: 11/51 (22%) in Exp 3 and 10/51 (20%) in Exp 4."
+          },
+          {
+            "title": "Bottom band (RB + LB, y < 6.48 m)",
+            "text": "Held 64 demos in both datasets; success moved from 34/49 (69%) in Exp 3 to 29/49 (59%) in Exp 4 as RB dipped."
+          }
+        ]
+      }
+    },
+    {
+      "id": "limitations",
+      "act": "act4",
+      "kicker": "ACT 4 · HONEST LIMITS",
+      "title": "Six technical and statistical limits bound our claims",
+      "lead": "Documenting setup snags, tool defects, missing videos, and small sample sizes keeps our conclusions grounded in real evidence.",
+      "notes": "Every engineering project runs into friction. Recording these six limits honestly prevents overclaiming and helps the next team avoid the same traps.",
+      "visual": {
+        "kind": "limitations",
+        "caption": "Read all six recorded project limitations tagged by category from infrastructure to statistics.",
+        "items": [
+          {
+            "title": "Fresh instance quirks",
+            "text": "GlowsAI booted with an active env_isaaclab Conda env and missing FFmpeg and virtualenvs; deactivating Conda and running setup fixed it.",
+            "tag": "Setup"
+          },
+          {
+            "title": "W&B unavailable after Exp 1",
+            "text": "Account signup failed, so Experiments 2–4 ran with --no-wandb and parsed loss every 200 updates from train.log.",
+            "tag": "Logging"
+          },
+          {
+            "title": "store.py --json Decimal bug",
+            "text": "verify --json and compare --json crash on Decimal lighting bounds; we read plain-text reports and kept course code untouched.",
+            "tag": "Tooling"
+          },
+          {
+            "title": "No rollout video or stage logs",
+            "text": "Headless rollouts save no video, final pose, or failure phase; only one 2-episode VNC desktop screenshot shows policy motion.",
+            "tag": "Diagnostics"
+          },
+          {
+            "title": "Hub account and local archives",
+            "text": "Public repos live under Sunnyshineshow rather than poeyjeong; Exp 1 dataset and Exp 4 dataset and checkpoint were not uploaded.",
+            "tag": "Publishing"
+          },
+          {
+            "title": "Small power and Exp 4 passes",
+            "text": "50 trials per seed (at most 2 seeds) cannot resolve small gaps, and Exp 4 trained only 3.2 passes on v3 versus 9.6 in Exp 3.",
+            "tag": "Statistics"
+          }
+        ]
+      }
+    },
+    {
+      "id": "claims",
+      "act": "act4",
+      "kicker": "EVIDENCE DISCIPLINE",
+      "title": "Separating facts from guesses keeps our claims honest",
+      "lead": "We classify every statement into what we directly observed, what the data suggests, and what our logs never measured.",
+      "body": [
+        "Because Experiment 4 ran only 3.2 epochs on v3 and had two evaluation seeds, we call it a clean negative result under our tested recipe rather than proof that targeted collection cannot work."
+      ],
+      "notes": "This three-tier ladder is a useful mental check during Q&A: never present a suggested pattern or an unmeasured failure phase as an observed fact.",
+      "visual": {
+        "kind": "claimsLadder",
+        "caption": "Inspect our three evidence tiers to see what the logs prove versus what remains unmeasured.",
+        "items": [
+          {
+            "level": "Observed",
+            "title": "Measured numbers and audits",
+            "text": "Success rates 22% → 42% → 45% → 39%; 4/4 coverage on v2 and v3; 84/84 and 125/125 strict audits; non-monotonic checkpoints."
+          },
+          {
+            "level": "Suggested",
+            "title": "Patterns pointing to hypotheses",
+            "text": "Blue top-band weakness; coverage acts as a gate not a guarantee; larger valid data helped where a 30k targeted retrain did not."
+          },
+          {
+            "level": "Not measured",
+            "title": "Missing signals and untested runs",
+            "text": "Exact failure phase (grasp vs placement), per-trial final cup poses, a 60k run on v3, and performance beyond two seeds."
+          }
+        ]
+      }
+    },
+    {
+      "id": "lessons",
+      "act": "act4",
+      "kicker": "KEY LEARNINGS",
+      "title": "Five lessons every robot-learning beginner can reuse immediately",
+      "lead": "Across four experiments, aligning distributions, auditing final frames, and respecting negative results mattered more than tweaking hyperparameters.",
+      "notes": "These five lessons come directly from section 5.5 of our technical report and summarize what we would tell a new team starting on day one.",
+      "visual": {
+        "kind": "lessons",
+        "caption": "Click through the five practical lessons distilled from Group 6's four experiments.",
+        "items": [
+          {
+            "title": "Align recording with evaluation",
+            "text": "With stock recording ranges, our specs could not even be met; matching eval/ made training and testing comparable."
+          },
+          {
+            "title": "Audit demos by the graded goal",
+            "text": "The shipped state machine passed loose ±5 cm stacks; checking the last frame against the graded rule guaranteed valid examples."
+          },
+          {
+            "title": "Coverage is a gate, not a guarantee",
+            "text": "Full 4/4 coverage put 100% of rollout trials in distribution, yet stacking still plateaued around 45%."
+          },
+          {
+            "title": "Loss does not predict rollout success",
+            "text": "Loss 0.006 coincided with 0/50 success at 22.5k updates, and checkpoints swung from 38% to 12% to 46%."
+          },
+          {
+            "title": "Report negative results with their confound",
+            "text": "Tripling top-band demos left top-band success at 20%; naming the 3.2-epoch confound is stronger than hiding the run."
+          }
+        ]
+      }
+    },
+    {
+      "id": "future",
+      "act": "act4",
+      "kicker": "WHAT WE WOULD RUN NEXT",
+      "title": "Five concrete steps would close our open questions",
+      "lead": "With extra GPU credits and time, our first priority is a longer v3 training run paired with per-trial failure diagnostics.",
+      "notes": "Every item here links directly back to a specific limitation we observed, starting with separating under-training from data composition on v3.",
+      "visual": {
+        "kind": "futureWork",
+        "caption": "Review the five concrete engineering follow-ups prioritized from our experimental evidence.",
+        "items": [
+          {
+            "title": "Train v3 for 45k–60k updates",
+            "text": "Match Experiment 3's epoch count on v3 (optionally with cell-balanced sampling) to separate under-training from data mix."
+          },
+          {
+            "title": "Log final poses and record video",
+            "text": "Save per-trial end coordinates, failure stage, and rollout video so failures split cleanly into grasp, transport, or release."
+          },
+          {
+            "title": "Evaluate more seeds and trials",
+            "text": "Add more evaluation seeds beyond 42 and 43 so 5-to-10-point differences become statistically distinguishable."
+          },
+          {
+            "title": "Publish every artifact with revision",
+            "text": "Upload all reported datasets and checkpoints with pinned commit hashes, aligned to the team's poeyjeong account if required."
+          },
+          {
+            "title": "Keep interval loss logging",
+            "text": "Preserve the 200-step train.log convention whenever W&B is offline so training curves stay fully reproducible."
+          }
+        ]
+      }
+    },
+    {
+      "id": "resources",
+      "act": "act4",
+      "kicker": "PUBLIC ARTIFACTS AND LINKS",
+      "title": "Code, best policy, dataset v2, and logs are public",
+      "lead": "Our GitHub fork, Hugging Face dataset v2, Experiment 2 and 3 checkpoints, and Experiment 1 W&B log are public with pinned revisions.",
+      "body": [
+        "For transparency, Experiment 1's v1 dataset (automatic upload disabled) and Experiment 4's v3 dataset and checkpoint (remained on the released GlowsAI instance) were never uploaded to the Hub.",
+        "This web deck is an interactive presentation companion, not the formal course submission; the Technical Report PDF reserves Section 6 for the six-member Work Distribution table."
+      ],
+      "notes": "Every URL on this slide matches our technical report verbatim, with exact commit hashes for reproducibility.",
+      "visual": {
+        "kind": "resourcesLab",
+        "caption": "Open any verified public repository, dataset, checkpoint, or training log with its pinned revision.",
+        "items": [
+          {
+            "label": "Team GitHub Repository",
+            "what": "Fork with pipeline, specs, and results (revisions aaa5267, 31d0c66, c6c32b7, 60fdeb6).",
+            "href": "https://github.com/poeyjeong/physical-ai26-course-project"
+          },
+          {
+            "label": "Best Model · Exp 3 (060000)",
+            "what": "45% pooled Diffusion Policy checkpoint (rev 3117e5dab5f7f2b705808cc1477d5c59d704ff3b).",
+            "href": "https://huggingface.co/Sunnyshineshow/exp03-diffusion-60k"
+          },
+          {
+            "label": "Dataset v2 · 84 Episodes",
+            "what": "49,980 audited frames used in Exp 2 and 3 (rev 7db39277cc1620741aa8288bc4c8868bb584df4d).",
+            "href": "https://huggingface.co/datasets/Sunnyshineshow/cup-stacking-entry-v2"
+          },
+          {
+            "label": "Exp 2 Policy (030000)",
+            "what": "42% seed-42 Diffusion Policy checkpoint (rev cb1531f467f10851571d4ab5acab9b8bfdc5e7ca).",
+            "href": "https://huggingface.co/Sunnyshineshow/cup-stacking-entry-v2-diffusion"
+          },
+          {
+            "label": "Exp 1 W&B Run (tkcfuwvk)",
+            "what": "Weights & Biases training log from the 20,000-update Experiment 1 baseline.",
+            "href": "https://wandb.ai/physical-ai-team-6-nthu-115/lerobot/runs/tkcfuwvk"
+          },
+          {
+            "label": "LeRobot Dataset Visualizer",
+            "what": "Interactive browser preview of Episode 0 in Sunnyshineshow/cup-stacking-entry-v2.",
+            "href": "https://huggingface.co/spaces/lerobot/visualize_dataset?dataset=Sunnyshineshow/cup-stacking-entry-v2&episode=0"
+          }
+        ],
+        "labels": {
+          "team": "Six-member NTHU Group 6 team; individual member roles and 100% contribution table live in the Technical Report."
+        }
+      }
+    },
+    {
+      "id": "glossary",
+      "act": "act4",
+      "kicker": "PLAIN-ENGLISH GLOSSARY",
+      "title": "Look up any robotics, ontology, or statistics term here",
+      "lead": "Every technical term used across these forty slides is collected in one searchable reference written without circular jargon.",
+      "body": [
+        "Type a keyword into the search box to filter all 28 definitions instantly, from action chunk and checkpoint to SHACL, SPARQL, and Wilson confidence interval."
+      ],
+      "notes": "This glossary backs up the in-slide definitions so any reader can double-check a term during Q&A or self-study.",
+      "visual": {
+        "kind": "glossaryGrid",
+        "caption": "Type any word to filter our 28 plain-English robotics, verification, and statistics terms."
+      }
+    },
+    {
+      "id": "closing",
+      "act": "act4",
+      "kicker": "SUMMARY · GROUP 6",
+      "title": "Evaluation feedback turned guesswork into four measurable experiments",
+      "lead": "By aligning data collection, auditing every stack, and publishing both our 45% peak and our 39% negative result, we closed the learning loop honestly.",
+      "body": [
+        "Thank you for walking through Group 6's Physical AI project. Replay the loop or jump back to any interactive chart to inspect the data."
+      ],
+      "callout": {
+        "label": "Explore the repo",
+        "text": "Full scripts, specs, and logs live at github.com/poeyjeong/physical-ai26-course-project."
+      },
+      "notes": "Thank the audience and open the floor for the 10-minute individual Q&A session. Every interactive slide can serve as a live visual backup for questions.",
+      "visual": {
+        "kind": "closingLab",
+        "caption": "Review our three final takeaways or click replay to walk back through the evaluation feedback loop.",
+        "items": [
+          {
+            "title": "What the project asked",
+            "text": "Build an Entry Level robot-learning pipeline, verify data coverage formally, and refine performance using evaluation feedback."
+          },
+          {
+            "title": "What Group 6 built",
+            "text": "An automated eight-stage Cup Stacking pipeline, three versioned datasets, two coverage specs, and four reproducible Diffusion Policy runs."
+          },
+          {
+            "title": "What the evidence taught us",
+            "text": "Graded-valid data lifted success from 22% to 45% pooled, while full coverage and targeted top-band demos proved necessary checks are not guarantees."
+          }
+        ],
+        "labels": {
+          "replay": "Replay the loop"
+        }
+      }
+    }
+  ],
+  "glossary": [
+    {
+      "term": "action chunk",
+      "plain": "A short bundle of consecutive future robot commands predicted at once, allowing smoother motion than predicting one tiny step at a time."
+    },
+    {
+      "term": "checkpoint",
+      "plain": "A saved snapshot of a trained model's learned numbers at a specific training update, ready to test or share later."
+    },
+    {
+      "term": "coverage grid",
+      "plain": "A rectangle of allowed starting conditions divided into equal cells so we can count how many demonstrations begin inside each cell."
+    },
+    {
+      "term": "demonstration",
+      "plain": "One complete recorded example showing the robot successfully solving the task from start to finish."
+    },
+    {
+      "term": "diffusion policy",
+      "plain": "A robot controller that starts from random noise and cleans it up in small steps, guided by camera views, into smooth future actions."
+    },
+    {
+      "term": "episode",
+      "plain": "One full simulated attempt starting from a fresh randomized reset and ending when the task succeeds or time runs out."
+    },
+    {
+      "term": "epoch",
+      "plain": "One complete pass during training over every recorded frame in the dataset."
+    },
+    {
+      "term": "Fisher exact test",
+      "plain": "A statistical calculation that gives the probability a difference between two small success-and-failure count tables happened by chance alone."
+    },
+    {
+      "term": "generalization axis",
+      "plain": "One specific dimension of change, such as object position or room lighting, across which a trained robot should still succeed."
+    },
+    {
+      "term": "Image Augmentations (V-AUG)",
+      "plain": "The course verification axis that checks whether demonstrations cover the required range of scene light intensity and color temperature."
+    },
+    {
+      "term": "imitation learning",
+      "plain": "Teaching a robot a skill by training a computer program to copy recorded examples instead of hand-coding motion rules."
+    },
+    {
+      "term": "in-distribution",
+      "plain": "Describes a test trial whose starting object positions and lighting fall inside cells that met the training dataset's coverage requirement."
+    },
+    {
+      "term": "LeRobot dataset",
+      "plain": "A standardized folder of synchronized camera videos, numeric tables, and episode metadata used for robot policy training and verification."
+    },
+    {
+      "term": "Object Poses (VB-POSE)",
+      "plain": "The course verification axis that checks whether demonstrations cover the required starting table positions for each tracked object."
+    },
+    {
+      "term": "Object Properties (S-PROP)",
+      "plain": "The course verification axis that checks how often task text instructions refer to objects by color rather than by name."
+    },
+    {
+      "term": "ontology",
+      "plain": "A shared, structured vocabulary that defines domain concepts and how they connect so software tools interpret them the same way."
+    },
+    {
+      "term": "OWL",
+      "plain": "Web Ontology Language, a standard format that gives an ontology formal logic rules machines can read consistently."
+    },
+    {
+      "term": "policy",
+      "plain": "The learned program that takes what the robot currently observes and decides its next movement command."
+    },
+    {
+      "term": "RDF / Turtle",
+      "plain": "Resource Description Framework written in Turtle, a compact human-readable text format for storing structured facts as subject-predicate-object lines."
+    },
+    {
+      "term": "rollout",
+      "plain": "Running a saved policy autonomously in the simulator across many test episodes to measure its real task success rate."
+    },
+    {
+      "term": "SHACL",
+      "plain": "Shapes Constraint Language, a validation rule language that checks numeric bounds and counts episodes per cell against a team's requirements."
+    },
+    {
+      "term": "SPARQL",
+      "plain": "A query language for asking custom questions directly against stored structured facts without writing a separate parser."
+    },
+    {
+      "term": "spec",
+      "plain": "A short Turtle file stating the exact numeric ranges, grid splits, and minimum episode counts a team requires for one axis."
+    },
+    {
+      "term": "state machine",
+      "plain": "A hand-written automated controller that steps through fixed motion phases in sequence to collect demonstrations without human steering."
+    },
+    {
+      "term": "task configuration",
+      "plain": "The setup file defining a task's scene, robot, cameras, randomized starting bounds, lighting ranges, and exact success check."
+    },
+    {
+      "term": "teleoperation",
+      "plain": "A human operator remotely steering the simulated robot arm, such as with keyboard keys, to demonstrate how to solve a task."
+    },
+    {
+      "term": "verification store",
+      "plain": "One folder per dataset holding extracted episode facts, team requirement files, check findings, rollout comparisons, and coverage figures."
+    },
+    {
+      "term": "Wilson confidence interval",
+      "plain": "A statistical interval estimating the likely range of a policy's true success rate from a limited number of pass-or-fail test trials."
+    }
+  ],
+  "sources": [
+    {
+      "label": "Team GitHub Repository (poeyjeong/physical-ai26-course-project)",
+      "href": "https://github.com/poeyjeong/physical-ai26-course-project"
+    },
+    {
+      "label": "Hugging Face Dataset v2 (Sunnyshineshow/cup-stacking-entry-v2)",
+      "href": "https://huggingface.co/datasets/Sunnyshineshow/cup-stacking-entry-v2"
+    },
+    {
+      "label": "Best Trained Model · Exp 3 060000 (Sunnyshineshow/exp03-diffusion-60k)",
+      "href": "https://huggingface.co/Sunnyshineshow/exp03-diffusion-60k"
+    },
+    {
+      "label": "Experiment 2 Policy · 030000 (Sunnyshineshow/cup-stacking-entry-v2-diffusion)",
+      "href": "https://huggingface.co/Sunnyshineshow/cup-stacking-entry-v2-diffusion"
+    },
+    {
+      "label": "Experiment 1 Weights & Biases Run (tkcfuwvk)",
+      "href": "https://wandb.ai/physical-ai-team-6-nthu-115/lerobot/runs/tkcfuwvk"
+    },
+    {
+      "label": "LeRobot Dataset Visualizer · Dataset v2 Episode 0",
+      "href": "https://huggingface.co/spaces/lerobot/visualize_dataset?dataset=Sunnyshineshow/cup-stacking-entry-v2&episode=0"
+    }
+  ]
+}
