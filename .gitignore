@@ -3,3 +3,5 @@ dist/
 .brief/
 *.log
 .DS_Store
+.vercel
+.env*
