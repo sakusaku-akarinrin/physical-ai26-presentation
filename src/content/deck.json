@@ -144,7 +144,7 @@
       "act": "act1",
       "kicker": "COURSE SCOPE · NTHU",
       "title": "NTHU evaluates the Entry Level pipeline only",
-      "lead": "The TAICA course spec defines a mandatory Entry Level and an optional Advanced Level, and NTHU grades students strictly on Entry Level.",
+      "lead": "The Taiwan AI College Alliance (TAICA) course spec defines a mandatory Entry Level and an optional Advanced Level, and NTHU grades students strictly on Entry Level.",
       "body": [
         "At National Tsing Hua University, the Advanced Level and the cross-school leaderboard are excluded from grading. Every Group 6 experiment therefore targets a reproducible Entry Level workflow on one predefined task."
       ],
@@ -390,7 +390,7 @@
           },
           {
             "title": "Light intensity",
-            "text": "The overhead RectLight varies randomly from 2500 to 8000 USD brightness units each episode."
+            "text": "The overhead RectLight varies randomly from 2500 to 8000 USD (Universal Scene Description) brightness units each episode."
           },
           {
             "title": "Color temperature",
@@ -1038,7 +1038,8 @@
       "title": "Twenty-four baseline demos reached 22% with one gap",
       "lead": "Our 16 December baseline (code aaa5267, run exp01-diffusion-40) stacked 11 of 50 trials (22%, Wilson 95% CI 12.8–35.2%) on seed 42.",
       "body": [
-        "A Wilson confidence interval is a statistical range showing where the true success rate likely lies for a small trial count. A trial is in-distribution when its starting poses and lighting fall inside cells covered by the training dataset."
+        "A Wilson confidence interval is a statistical range showing where the true success rate likely lies for a small trial count. A trial is in-distribution when its starting poses and lighting fall inside cells covered by the training dataset.",
+        "Grid cells are named by column and row: LT is left-top, RT right-top, LB left-bottom, and RB right-bottom."
       ],
       "notes": "Experiment 1 proved the pipeline end to end and caught two real flaws immediately: one blue cell had only a single demonstration, and the shipped state machine saved loose stacks.",
       "visual": {
@@ -1060,7 +1061,7 @@
           },
           {
             "label": "Takeaway",
-            "text": "With only 14 outside trials (0.79 pp gap), coverage alone did not separate outcomes, and the loose success check left v1 unaudited."
+            "text": "With only 14 outside trials (0.79 percentage-point gap), coverage alone did not separate outcomes, and the loose success check left v1 unaudited."
           }
         ]
       }
@@ -1094,7 +1095,7 @@
           },
           {
             "label": "Takeaway",
-            "text": "Success nearly doubled (+20 pp, Fisher p = 0.053), though data size, strict validity, and longer training changed together; blue RB still hit only 1/8 with 43 demos."
+            "text": "Success nearly doubled (+20 percentage points, Fisher p = 0.053), though data size, strict validity, and longer training changed together; blue RB still hit only 1/8 with 43 demos."
           }
         ]
       }
@@ -1493,12 +1494,12 @@
       "title": "Look up any robotics, ontology, or statistics term here",
       "lead": "Every technical term used across these forty slides is collected in one searchable reference written without circular jargon.",
       "body": [
-        "Type a keyword into the search box to filter all 28 definitions instantly, from action chunk and checkpoint to SHACL, SPARQL, and Wilson confidence interval."
+        "Type a keyword into the search box to filter all 32 definitions instantly, from action chunk and checkpoint to SHACL, SPARQL, and Wilson confidence interval."
       ],
       "notes": "This glossary backs up the in-slide definitions so any reader can double-check a term during Q&A or self-study.",
       "visual": {
         "kind": "glossaryGrid",
-        "caption": "Type any word to filter our 28 plain-English robotics, verification, and statistics terms."
+        "caption": "Type any word to filter our 32 plain-English robotics, verification, and statistics terms."
       }
     },
     {
@@ -1576,6 +1577,10 @@
       "plain": "One specific dimension of change, such as object position or room lighting, across which a trained robot should still succeed."
     },
     {
+      "term": "grid cell names (LT, RT, LB, RB)",
+      "plain": "Shorthand for the four blue-cup start cells: Left-Top, Right-Top, Left-Bottom, Right-Bottom. L and R give the column; T and B give the row."
+    },
+    {
       "term": "Image Augmentations (V-AUG)",
       "plain": "The course verification axis that checks whether demonstrations cover the required range of scene light intensity and color temperature."
     },
@@ -1608,6 +1613,10 @@
       "plain": "Web Ontology Language, a standard format that gives an ontology formal logic rules machines can read consistently."
     },
     {
+      "term": "percentage point (pp)",
+      "plain": "The arithmetic difference between two percentages. A move from 22% to 42% is 20 percentage points, not 20 percent."
+    },
+    {
       "term": "policy",
       "plain": "The learned program that takes what the robot currently observes and decides its next movement command."
     },
@@ -1636,12 +1645,20 @@
       "plain": "A hand-written automated controller that steps through fixed motion phases in sequence to collect demonstrations without human steering."
     },
     {
+      "term": "TAICA",
+      "plain": "Taiwan AI College Alliance, the cross-university program that runs this Physical AI course."
+    },
+    {
       "term": "task configuration",
       "plain": "The setup file defining a task's scene, robot, cameras, randomized starting bounds, lighting ranges, and exact success check."
     },
     {
       "term": "teleoperation",
       "plain": "A human operator remotely steering the simulated robot arm, such as with keyboard keys, to demonstrate how to solve a task."
+    },
+    {
+      "term": "USD (Universal Scene Description)",
+      "plain": "NVIDIA's scene description format; RectLight brightness is reported in USD units, not US dollars."
     },
     {
       "term": "verification store",

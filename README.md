@@ -29,7 +29,7 @@ Navigation: arrow keys, click, swipe. `F` toggles fullscreen, `Esc` opens reveal
 
 | Path | What it is |
 |---|---|
-| `src/content/deck.json` | Every word of the presentation: 40 slides, 28 glossary terms, 6 source links |
+| `src/content/deck.json` | Every word of the presentation: 40 slides, 32 glossary terms, 6 source links |
 | `src/components/viz/` | Interactive panels, one per visual kind |
 | `src/data/project-data.json` | Numbers parsed from the experiment artifacts: rollout logs, verification-store TTL graphs, training logs |
 | `scripts/build_project_data.py` | Parser that produced `project-data.json` from `.brief/raw/` |
